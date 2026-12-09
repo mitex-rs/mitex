@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 0.2.8
+
+- Add support for the `center` environment ([#224](https://github.com/mitex-rs/mitex/pull/224), @sijow).
+- Fix script parsing state handling ([#226](https://github.com/mitex-rs/mitex/pull/226), @benmandrew).
+- Fix rendering of `\lVert` and `\rVert` as scalable double vertical delimiters ([#227](https://github.com/mitex-rs/mitex/pull/227), @Don-Yin).
+- Use the supplied command specification during both parsing and conversion ([#235](https://github.com/mitex-rs/mitex/pull/235), @outsu; additional regression coverage from [#231](https://github.com/mitex-rs/mitex/pull/231), @tvanderstad).
+- Refresh the prebuilt command specification and test it in CI ([#230](https://github.com/mitex-rs/mitex/pull/230), @tvanderstad).
+
+Thanks to all contributors.
+
 ## 0.2.7
 
 feat: support color-related optional arguments for commands
