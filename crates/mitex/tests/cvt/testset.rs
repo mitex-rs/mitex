@@ -46,6 +46,10 @@ fn workspace_root() -> PathBuf {
         .to_path_buf()
 }
 
+// Keep this test helper compatible with the workspace MSRV (Rust 1.74).
+// slice::as_chunks was stabilized in Rust 1.88.
+#[allow(unknown_lints)]
+#[allow(clippy::chunks_exact_to_as_chunks)]
 fn sha256_hex(input: &[u8]) -> String {
     const H0: [u32; 8] = [
         0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
