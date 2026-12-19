@@ -247,6 +247,27 @@ fn test_convert_text() {
     assert_snapshot!(convert_math(r#"$\text{ab*c}$"#).unwrap(), @r###"#textmath[ab\*c];"###);
     assert_snapshot!(convert_math(r#"$\text{ab_c}$"#).unwrap(), @r###"#textmath[ab\_c];"###);
     assert_snapshot!(convert_math(r#"$\text{ab^c}$"#).unwrap(), @r###"#textmath[ab\^c];"###);
+    // Escaped symbol commands in text mode must not emit a spurious trailing space.
+    assert_snapshot!(convert_math(r#"$\text{MoE\_Attention}$"#).unwrap(), @r###"#textmath[MoE\_Attention];"###);
+    assert_snapshot!(convert_math(r#"$\text{MoE\_ Attention}$"#).unwrap(), @r###"#textmath[MoE\_ Attention];"###);
+    assert_snapshot!(convert_math(r#"$\text{50\%}$"#).unwrap(), @r###"#textmath[50%];"###);
+    assert_snapshot!(convert_math(r#"$\text{50\% off}$"#).unwrap(), @r###"#textmath[50% off];"###);
+    assert_snapshot!(convert_math(r#"$\text{\{a\}}$"#).unwrap(), @r###"#textmath[\{a\}];"###);
+    // Line-start Typst list/heading markers in text mode must be escaped.
+    assert_snapshot!(convert_math(r#"$\text{- 1.06}$"#).unwrap(), @r###"#textmath[\- 1.06];"###);
+    assert_snapshot!(convert_math(r#"$\text{ - 1.06}$"#).unwrap(), @r###"#textmath[ \- 1.06];"###);
+    assert_snapshot!(convert_math(r#"$\text{+ 1.06}$"#).unwrap(), @r###"#textmath[\+ 1.06];"###);
+    assert_snapshot!(convert_math(r#"$\text{= 0}$"#).unwrap(), @r###"#textmath[\= 0];"###);
+    assert_snapshot!(convert_math(r#"$\text{== 0}$"#).unwrap(), @r###"#textmath[\== 0];"###);
+    assert_snapshot!(convert_math(r#"$\text{1. item}$"#).unwrap(), @r###"#textmath[1\. item];"###);
+    assert_snapshot!(convert_math(r#"$\text{-1.06}$"#).unwrap(), @r###"#textmath[-1.06];"###);
+    assert_snapshot!(convert_math(r#"$\text{-} x$"#).unwrap(), @r###"#textmath[-]; x "###);
+    assert_snapshot!(convert_math(r#"$\text{a - b}$"#).unwrap(), @r###"#textmath[a - b];"###);
+    assert_snapshot!(convert_math(r#"$\text{a
+- 1.06}$"#).unwrap(), @r###"
+    #textmath[a
+    \- 1.06];
+    "###);
     // note: hack doesn't work in this case
     assert_snapshot!(convert_math(r#"$\text{ab\color{red}c}$"#).unwrap(), @"#textmath[ab#mitexcolor(none, [red])[c];];");
 }

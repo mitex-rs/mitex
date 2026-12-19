@@ -45,6 +45,8 @@ pub struct Converter {
     label: Option<String>,
     // skip the space at the beginning of the line
     skip_next_space: bool,
+    // whether we are at the start of a Typst markup line/content block
+    at_line_start: bool,
 }
 
 impl Converter {
@@ -55,6 +57,7 @@ impl Converter {
             indent: 0,
             label: None,
             skip_next_space: true,
+            at_line_start: true,
         }
     }
 
@@ -93,7 +96,55 @@ impl Converter {
 
 use mitex_parser::syntax::SyntaxElement as LatexSyntaxElem;
 use mitex_parser::syntax::SyntaxKind as LatexSyntaxKind;
-// use mitex_parser::syntax::SyntaxNode as LatexSyntaxNode;
+use mitex_parser::syntax::SyntaxToken as LatexSyntaxToken;
+
+/// Return whether a text-mode token is followed by horizontal whitespace within
+/// its enclosing argument/environment scope (ignoring transparent braces/comments).
+fn followed_by_space_in_scope(token: &LatexSyntaxToken) -> bool {
+    use LatexSyntaxKind::*;
+    let scope = token
+        .parent_ancestors()
+        .find(|node| matches!(node.kind(), ClauseArgument | ItemEnv | ScopeRoot));
+    let mut next = token.next_token();
+    while let Some(tok) = next {
+        if let Some(ref scope) = scope {
+            if !tok.parent_ancestors().any(|node| node == *scope) {
+                return false;
+            }
+        }
+        match tok.kind() {
+            TokenWhiteSpace => return true,
+            TokenLBrace | TokenRBrace | TokenComment => {
+                next = tok.next_token();
+            }
+            _ => return false,
+        }
+    }
+    false
+}
+
+/// Write a `TokenWord` in Typst markup mode, escaping line-start block markers
+/// (`- `, `+ `, `=+ `, `<digits>. `) so they render literally instead of lists or headings.
+fn write_text_word(
+    f: &mut fmt::Formatter<'_>,
+    token: &LatexSyntaxToken,
+    at_line_start: bool,
+) -> fmt::Result {
+    let text = token.text();
+    if at_line_start && followed_by_space_in_scope(token) {
+        if matches!(text, "-" | "+") || (!text.is_empty() && text.bytes().all(|b| b == b'=')) {
+            f.write_char('\\')?;
+            return f.write_str(text);
+        }
+        if let Some(prefix) = text.strip_suffix('.') {
+            if !prefix.is_empty() && prefix.bytes().all(|b| b.is_ascii_digit()) {
+                f.write_str(prefix)?;
+                return f.write_str("\\.");
+            }
+        }
+    }
+    f.write_str(text)
+}
 
 #[derive(Debug)]
 enum ConvertError {
@@ -170,9 +221,10 @@ impl Converter {
                         f.write_char(' ')?;
                     }
                 } else {
-                    // write the word directly in text mode
-                    f.write_str(elem.as_token().unwrap().text())?;
+                    // write the word directly in text mode, escaping line-start Typst markers
+                    write_text_word(f, elem.as_token().unwrap(), self.at_line_start)?;
                 }
+                self.at_line_start = false;
             }
             // do nothing
             TokenLBrace | TokenRBrace | TokenDollar | TokenBeginMath | TokenEndMath
@@ -193,49 +245,64 @@ impl Converter {
                     f.write_char(' ')?;
                 }
                 self.skip_next_space = true;
+                self.at_line_start = true;
             }
             // escapes
             TokenApostrophe => {
                 f.write_char('\'')?;
+                self.at_line_start = false;
             }
             TokenComma => {
                 f.write_str("\\,")?;
+                self.at_line_start = false;
             }
             TokenSlash => {
                 f.write_str("\\/")?;
+                self.at_line_start = false;
             }
             TokenCaret => {
                 f.write_str("\\^")?;
+                self.at_line_start = false;
             }
             TokenUnderscore => {
                 f.write_str("\\_")?;
+                self.at_line_start = false;
             }
             TokenHash => {
                 f.write_str("\\#")?;
+                self.at_line_start = false;
             }
             TokenAsterisk => {
                 f.write_str("\\*")?;
+                self.at_line_start = false;
             }
             TokenAtSign => {
                 f.write_str("\\@")?;
+                self.at_line_start = false;
             }
             TokenDitto => {
                 f.write_str("\\\"")?;
+                self.at_line_start = false;
             }
             TokenSemicolon => {
                 f.write_str("\\;")?;
+                self.at_line_start = false;
             }
             TokenLParen => {
                 f.write_str("\\(")?;
+                self.at_line_start = false;
             }
             TokenRParen => {
                 f.write_str("\\)")?;
+                self.at_line_start = false;
             }
             TokenLBracket => {
                 f.write_str("\\[")?;
+                self.at_line_start = false;
             }
             TokenRBracket => {
                 f.write_str("\\]")?;
+                self.at_line_start = false;
             }
             TokenTilde => {
                 if matches!(self.mode, LaTeXMode::Math) {
@@ -243,19 +310,27 @@ impl Converter {
                 } else {
                     f.write_str("\\~")?;
                 }
+                self.at_line_start = false;
             }
-            TokenAmpersand => match self.env {
-                LaTeXEnv::Matrix => f.write_str("zws ,")?,
-                _ => f.write_str("&")?,
-            },
-            ItemNewLine => match self.env {
-                LaTeXEnv::Matrix => f.write_str("zws ;")?,
-                LaTeXEnv::Cases => f.write_str(",")?,
-                LaTeXEnv::MathCurlyGroup => {}
-                _ => f.write_str("\\ ")?,
-            },
+            TokenAmpersand => {
+                match self.env {
+                    LaTeXEnv::Matrix => f.write_str("zws ,")?,
+                    _ => f.write_str("&")?,
+                }
+                self.at_line_start = false;
+            }
+            ItemNewLine => {
+                match self.env {
+                    LaTeXEnv::Matrix => f.write_str("zws ;")?,
+                    LaTeXEnv::Cases => f.write_str(",")?,
+                    LaTeXEnv::MathCurlyGroup => {}
+                    _ => f.write_str("\\ ")?,
+                }
+                self.at_line_start = false;
+            }
             TokenCommandSym => {
                 self.convert_command_sym(f, elem, spec)?;
+                self.at_line_start = false;
             }
             ItemCmd => {
                 let cmd = CmdItem::cast(elem.as_node().unwrap().clone()).unwrap();
@@ -284,12 +359,15 @@ impl Converter {
                         self.convert_normal_command(f, elem, spec)?;
                     }
                 }
+                self.at_line_start = false;
             }
             ItemEnv => {
                 self.convert_env(f, elem, spec)?;
+                self.at_line_start = false;
             }
             ItemTypstCode => {
                 write!(f, "{}", elem.as_node().unwrap().text())?;
+                self.at_line_start = false;
             }
         };
 
@@ -699,6 +777,7 @@ impl Converter {
 
         // Arg 3: Body
         f.write_char('[')?;
+        self.at_line_start = true;
         for elem in body {
             if matches!(self.mode, LaTeXMode::Math) {
                 f.write_char('$')?;
@@ -766,7 +845,11 @@ impl Converter {
             pattern: ArgPattern::None,
         } = arg_shape
         {
-            f.write_char(' ')?
+            // Only separate zero-arg tokens with a space in math mode; in Typst
+            // markup blocks (`[...]`), a trailing space becomes visible whitespace.
+            if matches!(self.mode, LaTeXMode::Math) {
+                f.write_char(' ')?;
+            }
         } else if let ArgShape::Right {
             pattern: ArgPattern::Greedy,
         } = arg_shape
@@ -814,6 +897,7 @@ impl Converter {
                 if matches!(kind, LatexSyntaxKind::ClauseArgument) {
                     f.write_char('[')?;
                     let prev_mode = self.enter_mode(LaTeXMode::Text);
+                    self.at_line_start = true;
                     self.convert(f, arg, spec)?;
                     self.exit_mode(prev_mode);
                     f.write_char(']')?;
@@ -954,6 +1038,7 @@ impl Converter {
                     f.write_char('#')?;
                     f.write_str(typst_name)?;
                     f.write_char('[')?;
+                    self.at_line_start = true;
                     for child in elem.as_node().unwrap().children_with_tokens() {
                         // skip \begin and \end commands
                         if matches!(
@@ -1031,10 +1116,12 @@ impl Converter {
         f.write_char('(')?;
         if let Some(caption) = caption {
             f.write_str("caption: [")?;
+            self.at_line_start = true;
             self.convert(f, caption.into(), spec)?;
             f.write_str("],")?;
         }
         f.write_str(")[")?;
+        self.at_line_start = true;
         for child in elem.as_node().unwrap().children_with_tokens() {
             // skip \begin and \end commands
             if matches!(
@@ -1158,6 +1245,7 @@ impl Converter {
                                 // enter interior for normal commands
                                 exterior = false;
                                 f.write_char('[')?;
+                                self.at_line_start = true;
                             }
                         }
                     }
@@ -1165,6 +1253,7 @@ impl Converter {
                         // enter interior for normal text
                         exterior = false;
                         f.write_char('[')?;
+                        self.at_line_start = true;
                     }
                 }
             }
