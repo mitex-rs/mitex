@@ -98,9 +98,40 @@ use mitex_parser::syntax::SyntaxElement as LatexSyntaxElem;
 use mitex_parser::syntax::SyntaxKind as LatexSyntaxKind;
 use mitex_parser::syntax::SyntaxToken as LatexSyntaxToken;
 
+/// Whether the command's text-mode writer emits no markup. This must agree
+/// with the special command branches in `convert` and the text-mode aliases in
+/// `convert_normal_command`, rather than treating every empty alias as inert.
+fn is_empty_text_command(token: &LatexSyntaxToken, spec: &CommandSpec) -> bool {
+    use LatexSyntaxKind::*;
+    let Some(name) = token.text().strip_prefix('\\') else {
+        return false;
+    };
+    match token.kind() {
+        TokenCommandSym => spec
+            .get_cmd(name)
+            .is_some_and(|shape| shape.alias.as_deref() == Some("")),
+        ClauseCommandName => match name {
+            "array" => true, // Explicit no-op in `convert`.
+            "item" | "label" | "includegraphics" | "color" | "textcolor" | "colorbox"
+            | "textbf" | "textit" => false,
+            _ => spec.get_cmd(name).is_some_and(|shape| {
+                shape.alias.as_deref() == Some("")
+                    && matches!(
+                        shape.args,
+                        ArgShape::Right {
+                            pattern: ArgPattern::None
+                        }
+                    )
+            }),
+        },
+        _ => false,
+    }
+}
+
 /// Return whether a text-mode token is followed by horizontal whitespace within
-/// its enclosing argument/environment scope (ignoring transparent braces/comments).
-fn followed_by_space_in_scope(token: &LatexSyntaxToken) -> bool {
+/// its enclosing argument/environment scope (ignoring transparent braces, comments,
+/// and commands that emit no markup).
+fn followed_by_space_in_scope(token: &LatexSyntaxToken, spec: &CommandSpec) -> bool {
     use LatexSyntaxKind::*;
     let scope = token
         .parent_ancestors()
@@ -117,6 +148,7 @@ fn followed_by_space_in_scope(token: &LatexSyntaxToken) -> bool {
             TokenLBrace | TokenRBrace | TokenComment => {
                 next = tok.next_token();
             }
+            _ if is_empty_text_command(&tok, spec) => next = tok.next_token(),
             _ => return false,
         }
     }
@@ -129,9 +161,10 @@ fn write_text_word(
     f: &mut fmt::Formatter<'_>,
     token: &LatexSyntaxToken,
     at_line_start: bool,
+    spec: &CommandSpec,
 ) -> fmt::Result {
     let text = token.text();
-    if at_line_start && followed_by_space_in_scope(token) {
+    if at_line_start && followed_by_space_in_scope(token, spec) {
         if matches!(text, "-" | "+") || (!text.is_empty() && text.bytes().all(|b| b == b'=')) {
             f.write_char('\\')?;
             return f.write_str(text);
@@ -222,7 +255,7 @@ impl Converter {
                     }
                 } else {
                     // write the word directly in text mode, escaping line-start Typst markers
-                    write_text_word(f, elem.as_token().unwrap(), self.at_line_start)?;
+                    write_text_word(f, elem.as_token().unwrap(), self.at_line_start, spec)?;
                 }
                 self.at_line_start = false;
             }
@@ -329,12 +362,18 @@ impl Converter {
                 self.at_line_start = false;
             }
             TokenCommandSym => {
+                let empty = matches!(self.mode, LaTeXMode::Text)
+                    && is_empty_text_command(elem.as_token().unwrap(), spec);
                 self.convert_command_sym(f, elem, spec)?;
-                self.at_line_start = false;
+                if !empty {
+                    self.at_line_start = false;
+                }
             }
             ItemCmd => {
                 let cmd = CmdItem::cast(elem.as_node().unwrap().clone()).unwrap();
                 let name = cmd.name_tok().unwrap();
+                let empty =
+                    matches!(self.mode, LaTeXMode::Text) && is_empty_text_command(&name, spec);
                 let name = name.text();
                 // remove prefix \
                 let name = &name[1..];
@@ -359,7 +398,9 @@ impl Converter {
                         self.convert_normal_command(f, elem, spec)?;
                     }
                 }
-                self.at_line_start = false;
+                if !empty {
+                    self.at_line_start = false;
+                }
             }
             ItemEnv => {
                 self.convert_env(f, elem, spec)?;

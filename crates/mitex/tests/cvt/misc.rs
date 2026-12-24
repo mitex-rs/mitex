@@ -268,6 +268,15 @@ fn test_convert_text() {
     #textmath[a
     \- 1.06];
     "###);
+    // No-op commands leave the generated markup's line start and whitespace intact.
+    assert_snapshot!(convert_math(r#"$\text{\relax - item}$"#).unwrap(), @r###"#textmath[ \- item];"###);
+    assert_snapshot!(convert_math(r#"$\text{\relax+ item}$"#).unwrap(), @r###"#textmath[\+ item];"###);
+    assert_snapshot!(convert_math(r#"$\text{-\relax{} item}$"#).unwrap(), @r###"#textmath[\- item];"###);
+    assert_snapshot!(convert_math(r#"$\text{1.\relax item}$"#).unwrap(), @r###"#textmath[1\. item];"###);
+    assert_snapshot!(convert_math(r#"$\text{-\relax} x$"#).unwrap(), @r###"#textmath[-]; x "###);
+    assert_snapshot!(convert_math(r#"$\text{a\relax - item}$"#).unwrap(), @r###"#textmath[a - item];"###);
+    assert_snapshot!(convert_math(r#"$\text{{-} item}$"#).unwrap(), @r###"#textmath[\- item];"###);
+    assert_snapshot!(convert_math(r#"$\text{{-}} \text{item}$"#).unwrap(), @r###"#textmath[-]; #textmath[item];"###);
     // note: hack doesn't work in this case
     assert_snapshot!(convert_math(r#"$\text{ab\color{red}c}$"#).unwrap(), @"#textmath[ab#mitexcolor(none, [red])[c];];");
 }
