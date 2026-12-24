@@ -9,6 +9,8 @@ fn spec_with_custom_commands() -> mitex::CommandSpec {
     }
     builder.add_command("mycmd", define_command_with_alias(1, "mycmd"));
     builder.add_command("mysym", define_symbol("alpha"));
+    builder.add_command("noop", define_symbol(""));
+    builder.add_command("!", define_symbol(""));
     builder.build()
 }
 
@@ -27,4 +29,14 @@ fn test_custom_command_is_converted() {
 fn test_custom_command_in_text_mode() {
     let spec = spec_with_custom_commands();
     assert_snapshot!(mitex_convert_text(r#"$\mycmd{x}$"#, Some(spec)).unwrap(), @"#math.equation(block: false, $mycmd(x )$);");
+}
+
+#[test]
+fn test_empty_alias_preserves_text_line_start() {
+    let spec = spec_with_custom_commands();
+    assert_snapshot!(mitex_convert_math(r"\text{\noop - item}", Some(spec.clone())).unwrap(), @r###"#textmath[ \- item];"###);
+    assert_snapshot!(mitex_convert_math(r"\text{-\noop{} item}", Some(spec.clone())).unwrap(), @r###"#textmath[\- item];"###);
+    assert_snapshot!(mitex_convert_math(r"\text{\! - item}", Some(spec.clone())).unwrap(), @r###"#textmath[ \- item];"###);
+    assert_snapshot!(mitex_convert_math(r"\text{-\!{} item}", Some(spec.clone())).unwrap(), @r###"#textmath[\- item];"###);
+    assert_snapshot!(mitex_convert_math(r"\text{\mysym - item}", Some(spec)).unwrap(), @r###"#textmath[alpha - item];"###);
 }
