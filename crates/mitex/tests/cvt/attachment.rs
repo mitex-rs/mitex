@@ -35,3 +35,14 @@ fn test_attachment_script_command() {
     assert_snapshot!(convert_math(r#"a_\limits"#).unwrap(), @"a _(limits())");
     assert_snapshot!(convert_math(r#"a_\over b"#).unwrap(), @"a _(frac(, b ))");
 }
+
+#[test]
+fn test_attachment_after_separator() {
+    assert_snapshot!(convert_math(r#"\begin{array}{l}a \\_{x}=b\end{array}"#).unwrap(), @"mitexarray(arg0: l ,a  zws ;zws_(x )= b )");
+    assert_snapshot!(convert_math(r#"\begin{array}{l}a \\^{x}=b\end{array}"#).unwrap(), @"mitexarray(arg0: l ,a  zws ;zws^(x )= b )");
+    assert_snapshot!(convert_math(r#"\begin{array}{l}a & _{x}=b\end{array}"#).unwrap(), @"mitexarray(arg0: l ,a  zws , zws_(x )= b )");
+    assert_snapshot!(convert_math(r#"\begin{matrix}a & ^x_y\end{matrix}"#).unwrap(), @"matrix(a  zws , zws^(x )_(y ))");
+    assert_snapshot!(convert_math(r#"\begin{cases}a \\_{x}=b\end{cases}"#).unwrap(), @"cases(a  ,zws_(x )= b )");
+    assert_snapshot!(convert_math(r#"\begin{aligned}a \\ & _x\end{aligned}"#).unwrap(), @r"aligned(a  \  & zws_(x ))");
+    assert_snapshot!(convert_math("a & % comment\n_x").unwrap(), @"a  & \nzws_(x )");
+}
