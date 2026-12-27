@@ -1067,8 +1067,8 @@
   }),
   subarray: define-env(1, kind: "is-matrix", alias: "mitexarray"),
   // Environments
-  aligned: define-env(none, kind: "is-math", alias: "aligned", handle: call-or-ignore(it => pad(y: 0.2em, block(math.op(math.display(it)))))),
-  alignedat: define-env(1, kind: "is-math", alias: "alignedat", handle: (arg0: none, it) => pad(y: 0.2em, block(math.op(it)))),
+  aligned: define-env(none, kind: "is-math", alias: "aligned", handle: call-or-ignore(it => math.vec(delim: none, pad(y: 0.2em, block(math.op(math.display(it))))))),
+  alignedat: define-env(1, kind: "is-math", alias: "alignedat", handle: (arg0: none, it) => math.vec(delim: none, pad(y: 0.2em, block(math.op(it))))),
   align: define-env(none, kind: "is-math", alias: "aligned"),
   "align*": define-env(none, kind: "is-math", alias: "aligned"),
   equation: define-env(none, kind: "is-math", alias: "aligned"),
