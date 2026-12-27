@@ -179,6 +179,20 @@ fn write_text_word(
     f.write_str(text)
 }
 
+/// Return whether the element ends with a cell or row separator (`&` or `\\`),
+/// ignoring trailing spaces and comments.
+fn ends_with_separator(elem: &LatexSyntaxElem) -> bool {
+    use LatexSyntaxKind::*;
+    let Some(node) = elem.as_node() else {
+        return false;
+    };
+    node.children_with_tokens()
+        .map(|child| child.kind())
+        .filter(|kind| !matches!(kind, TokenWhiteSpace | TokenLineBreak | TokenComment))
+        .last()
+        .is_some_and(|kind| matches!(kind, TokenAmpersand | ItemNewLine))
+}
+
 #[derive(Debug)]
 enum ConvertError {
     Fmt(fmt::Error),
@@ -552,7 +566,8 @@ impl Converter {
                         first = false;
                         continue;
                     } else if !matches!(kind, Some(LatexSyntaxKind::TokenWhiteSpace)) {
-                        based = true;
+                        // there is no base after a separator, like `a \\_1`
+                        based = !ends_with_separator(&child);
                     }
                 }
                 self.convert(f, child, spec)?;
