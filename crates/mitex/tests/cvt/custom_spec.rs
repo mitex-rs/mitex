@@ -40,3 +40,13 @@ fn test_empty_alias_preserves_text_line_start() {
     assert_snapshot!(mitex_convert_math(r"\text{-\!{} item}", Some(spec.clone())).unwrap(), @r###"#textmath[\- item];"###);
     assert_snapshot!(mitex_convert_math(r"\text{\mysym - item}", Some(spec)).unwrap(), @r###"#textmath[alpha - item];"###);
 }
+
+#[test]
+fn test_custom_alias_of_special_char_in_text_mode() {
+    let mut builder = SpecBuilder::default();
+    for (name, item) in DEFAULT_SPEC.items() {
+        builder.add_command(name, item.clone());
+    }
+    builder.add_command("&", define_symbol("#myamp;"));
+    assert_snapshot!(mitex_convert_text(r"a \& b\$", Some(builder.build())).unwrap(), @r###"a #myamp; b\$"###);
+}
