@@ -282,6 +282,22 @@ fn test_convert_text() {
 }
 
 #[test]
+fn test_convert_text_special_chars() {
+    assert_snapshot!(convert_math(r#"\text{R\&D costs \$5 (\#1)}"#).unwrap(), @r###"#textmath[R&D costs \$5 \(\#1\)];"###);
+    assert_snapshot!(convert_math(r#"\textbf{A \& B}"#).unwrap(), @"#textbf[A & B];");
+    assert_snapshot!(convert_math(r#"\text{\textbf{A \& B}}"#).unwrap(), @"#textmath[#strong[A & B];];");
+    // `~` and `\ ` are spaces.
+    assert_snapshot!(convert_math(r#"\text{for~all}"#).unwrap(), @"#textmath[for~all];");
+    assert_snapshot!(convert_math(r#"\text{e.g.\ this}"#).unwrap(), @"#textmath[e.g.~this];");
+    assert_snapshot!(convert_math(r#"\text{a\ \ b}"#).unwrap(), @"#textmath[a~~b];");
+    assert_snapshot!(convert_math(r#"A \text{\ } B"#).unwrap(), @"A  #textmath[~]; B ");
+    assert_snapshot!(convert_math(r#"\text{\textasciitilde{}user}"#).unwrap(), @r###"#textmath[\~user];"###);
+    // Math inside text keeps the symbol names.
+    assert_snapshot!(convert_math(r#"\text{$a~\& b$ \& c}"#).unwrap(), @"#textmath[#math.equation(block: false, $a space.nobreak amp  b $); & c];");
+    assert_snapshot!(convert_text(r#"See Fig.~\ref{fig:a} \& more."#).unwrap(), @"See Fig.~#mitexref[fig:a]; & more.");
+}
+
+#[test]
 fn test_convert_typst_code() {
     assert_snapshot!(convert_math(r#"\iftypst#show: template\fi"#).unwrap(), @"#show: template");
     assert_snapshot!(convert_math(r#"\iftypst#import "template.typ": project

@@ -355,7 +355,8 @@ impl Converter {
                 if matches!(self.mode, LaTeXMode::Math) {
                     f.write_str("space.nobreak ")?;
                 } else {
-                    f.write_str("\\~")?;
+                    // `~` is a non-breaking space in both LaTeX and Typst markup
+                    f.write_char('~')?;
                 }
                 self.at_line_start = false;
             }
@@ -885,6 +886,19 @@ impl Converter {
                 typst_name = "#strong";
             } else if name == "textit" {
                 typst_name = "#emph";
+            }
+            // The default aliases of these are names in math, but plain text in markup
+            match (name, typst_name) {
+                ("&", "amp") => typst_name = "&",
+                ("#", "hash") => typst_name = "\\#",
+                ("$", "dollar") => typst_name = "\\$",
+                ("textasciitilde", "~") => typst_name = "\\~",
+                // `\ ` leaves the space it escapes behind as the next token
+                ("", "thick") => {
+                    self.skip_next_space = true;
+                    typst_name = "~";
+                }
+                _ => {}
             }
         }
 
